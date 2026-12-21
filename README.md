@@ -90,7 +90,7 @@
 ## การ Deploy
 
 ### GitHub Pages (Frontend + Firebase)
-โปรเจกต์ตั้งค่า `base: './'` ใน `vite.config.ts` และมีไฟล์ `.github/workflows/deploy-pages.yml` สำหรับ build อัตโนมัติแล้ว:
+โปรเจกต์ตั้งค่า `base: './'` ใน `vite.config.ts` และมีไฟล์ `.github/workflows/static.yml` สำหรับ build อัตโนมัติแล้ว:
 1. ไปที่ **Settings → Pages** ใน GitHub repository แล้วเลือก **Source: GitHub Actions** *(อย่าเลือก Deploy from a branch แบบ `/` root เพราะจะทำให้เบราว์เซอร์เปิดไฟล์ `/src/main.tsx` ที่ยังไม่ build และขึ้นหน้าขาว)*
 2. เพิ่มโดเมนของเว็บไซต์ (เช่น `<username>.github.io`) ใน **Firebase Console → Authentication → Settings → Authorized domains** เพื่อให้เข้าสู่ระบบด้วย Google ได้
 
