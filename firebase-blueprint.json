@@ -1,0 +1,445 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Firebase user profile with server-enforced 4-level RBAC role and optional staff roster linkage.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Verified Google account email address."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name shown in the NurseAI-ER header and queues."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "scheduler", "approver", "admin"],
+          "description": "4-level RBAC role: user (1), scheduler (2), approver (3), admin (4)."
+        },
+        "staffId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional linked staff member ID in the unit roster."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional Google profile avatar URL."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this account is active and permitted to access the workspace."
+        },
+        "inviteId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Optional pre-assigned role invite document ID consumed on first sign-in."
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Formatted Thai creation date label."
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Formatted Thai last login timestamp label."
+        },
+        "createdAtTs": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAtTs": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update."
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "createdAt", "createdAtTs", "updatedAtTs"]
+    },
+    "RoleInvite": {
+      "title": "RoleInvite",
+      "description": "Pre-assigned 4-level role invitation keyed by inviteId for an employee Google email prior to first login.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Lowercase Google email address invited to the system."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Assigned display name for the invited staff member."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "scheduler", "approver", "admin"],
+          "description": "Pre-assigned 4-level RBAC role."
+        },
+        "staffId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional linked staff member ID."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID that issued this invitation."
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Formatted Thai creation date label."
+        },
+        "createdAtTs": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAtTs": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["email", "displayName", "role", "createdByUid", "createdAt", "createdAtTs", "updatedAtTs"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only security and operational audit event log visible to Level 4 Administrators.",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["user", "scheduler", "approver", "admin"]
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "timestamp": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAtTs": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["actorUid", "actorEmail", "actorName", "actorRole", "action", "detail", "timestamp", "createdAtTs"]
+    },
+    "ShiftRequestDoc": {
+      "title": "ShiftRequestDoc",
+      "description": "Advance shift or leave request submitted by Level 1-4 staff and reviewed by Level 3-4 approvers.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "unitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "staffId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "staffName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "profession": {
+          "type": "string",
+          "enum": ["RN", "Paramedic", "AEMT", "NA"]
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[0-9]{4}-[0-9]{2}$"
+        },
+        "endMonthKey": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[0-9]{4}-[0-9]{2}$"
+        },
+        "startDay": { "type": "integer" },
+        "endDay": { "type": "integer" },
+        "requestType": {
+          "type": "string",
+          "enum": ["prefer_shift", "request_off", "request_vacation", "avoid_shift", "request_leave", "prefer_duty"]
+        },
+        "desiredShift": { "type": "string", "maxLength": 16 },
+        "avoidedShift": { "type": "string", "maxLength": 16 },
+        "desiredDuty": { "type": "string", "maxLength": 16 },
+        "priority": { "type": "string", "enum": ["hard", "soft"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "reviewedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "reviewerNote": { "type": "string", "maxLength": 300 },
+        "appliedToSchedule": { "type": "boolean" },
+        "createdAtTs": { "type": "string", "format": "date-time" },
+        "updatedAtTs": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "unitId",
+        "ownerUid",
+        "staffId",
+        "staffName",
+        "profession",
+        "monthKey",
+        "startDay",
+        "endDay",
+        "requestType",
+        "priority",
+        "reason",
+        "status",
+        "createdAt",
+        "createdAtTs",
+        "updatedAtTs"
+      ]
+    },
+    "ShiftSwapDoc": {
+      "title": "ShiftSwapDoc",
+      "description": "Shift swap request accepted by Level 2 scheduler and approved by Level 3 approver.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "unitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[0-9]{4}-[0-9]{2}$"
+        },
+        "day": { "type": "integer" },
+        "requesterStaffId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "requesterShift": { "type": "string", "maxLength": 16 },
+        "targetStaffId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "targetShift": { "type": "string", "maxLength": 16 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "status": {
+          "type": "string",
+          "enum": ["pending_peer", "accepted_by_scheduler", "approved", "rejected"]
+        },
+        "createdAt": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "acceptedBy": { "type": "string", "maxLength": 120 },
+        "acceptedAt": { "type": "string", "maxLength": 64 },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "approvedAt": { "type": "string", "maxLength": 64 },
+        "appliedToSchedule": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdAtTs": { "type": "string", "format": "date-time" },
+        "updatedAtTs": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "unitId",
+        "ownerUid",
+        "monthKey",
+        "day",
+        "requesterStaffId",
+        "requesterName",
+        "requesterShift",
+        "targetStaffId",
+        "targetName",
+        "targetShift",
+        "reason",
+        "status",
+        "createdAt",
+        "createdAtTs",
+        "updatedAtTs"
+      ]
+    },
+    "WorkspaceUnit": {
+      "title": "WorkspaceUnit",
+      "description": "Hospital unit workspace storing staff roster list and workload criteria.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "staff": {
+          "type": "array",
+          "description": "Bounded list of staff members (max 150) using native Firestore Maps."
+        },
+        "criteria": {
+          "type": "object",
+          "description": "Native Firestore Map of shift staffing criteria."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAtTs": { "type": "string", "format": "date-time" },
+        "updatedAtTs": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "staff", "criteria", "updatedByUid", "createdAtTs", "updatedAtTs"]
+    },
+    "WorkspaceMonth": {
+      "title": "WorkspaceMonth",
+      "description": "Monthly shift schedule, checklist state, and Level 3 approval certification.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[0-9]{4}-[0-9]{2}$"
+        },
+        "yearBE": { "type": "integer" },
+        "monthIndex": { "type": "integer" },
+        "schedule": {
+          "type": "object",
+          "description": "Native Map of staffId -> dayNumber string -> ShiftCell map."
+        },
+        "savedAt": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "checklistDone": {
+          "type": "object",
+          "description": "Native Map of checklist item IDs to booleans."
+        },
+        "approval": {
+          "type": "object",
+          "description": "Monthly certification status set by Level 3 Approver or Level 4 Admin."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAtTs": { "type": "string", "format": "date-time" },
+        "updatedAtTs": { "type": "string", "format": "date-time" }
+      },
+      "required": ["key", "yearBE", "monthIndex", "schedule", "savedAt", "checklistDone", "updatedByUid", "createdAtTs", "updatedAtTs"]
+    }
+  },
+  "firestore": {
+    "/user_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User authentication profiles and 4-level RBAC role assignments (PII isolated to owner and admin)."
+    },
+    "/role_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/RoleInvite" },
+      "description": "Admin pre-assigned role invitations matched by verified email on first Google login."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only security and operational audit trail readable only by Level 4 Administrators."
+    },
+    "/shift_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ShiftRequestDoc" },
+      "description": "Advance shift and leave requests submitted by staff and approved by Level 3 Approvers."
+    },
+    "/shift_swaps/{swapId}": {
+      "schema": { "$ref": "#/entities/ShiftSwapDoc" },
+      "description": "Shift swap requests executed by Level 2 Schedulers and approved by Level 3 Approvers."
+    },
+    "/workspaces/{unitId}": {
+      "schema": { "$ref": "#/entities/WorkspaceUnit" },
+      "description": "ER unit configuration, active staff list, and staffing criteria."
+    },
+    "/workspaces/{unitId}/months/{monthKey}": {
+      "schema": { "$ref": "#/entities/WorkspaceMonth" },
+      "description": "Monthly shift schedule matrix and Level 3 roster certification."
+    }
+  }
+}

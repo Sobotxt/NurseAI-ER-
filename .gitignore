@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+build/
+dist/
+server.js
+coverage/
+*.tsbuildinfo
+
+# Environment & secrets
+.env*
+!.env.example
+*.local
+*.pem
+
+# Local data & logs
+.data/
+*.log
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+.firebase/
+tmp/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# AI Studio internal workspace artifacts
+.aistudio/

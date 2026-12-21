@@ -1,0 +1,8 @@
+{
+  "name": "Remix NurseAI-ER โรงพยาบาลบุรีรัมย์",
+  "description": "แพลตฟอร์มจัดอัตรากำลังบุคลากรทางการพยาบาลแบบเรียลไทม์โดยใช้ปัญญาประดิษฐ์ แผนกอุบัติเหตุและฉุกเฉิน โรงพยาบาลบุรีรัมย์",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

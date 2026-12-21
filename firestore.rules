@@ -1,0 +1,550 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // =========================================================================
+    // 1. Global Default-Deny Safety Net
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // 2. Primitive & Identity Helpers
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() >= 3 && email.size() <= 160 && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidMonthKey(key) {
+      return key is string && key.size() >= 6 && key.size() <= 16 && key.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    function isValidRole(role) {
+      return role in ['user', 'scheduler', 'approver', 'admin'];
+    }
+
+    function isBootstrappedOwnerEmail(email) {
+      return email is string && email.lower() in ['ifree4guy@gmail.com', 'patcharapong502@gmail.com'];
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && isBootstrappedOwnerEmail(request.auth.token.email);
+    }
+
+    function hasProfile() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/user_profiles/$(request.auth.uid));
+    }
+
+    function userProfile() {
+      return get(/databases/$(database)/documents/user_profiles/$(request.auth.uid)).data;
+    }
+
+    function isActiveProfile() {
+      return hasProfile() && userProfile().active == true;
+    }
+
+    function userRole() {
+      return isBootstrappedAdmin()
+        ? 'admin'
+        : (isActiveProfile() ? userProfile().role : 'none');
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || userRole() == 'admin';
+    }
+
+    function isApproverOrAdmin() {
+      return isAdmin() || userRole() == 'approver';
+    }
+
+    function isSchedulerOrAdmin() {
+      return isAdmin() || userRole() == 'scheduler';
+    }
+
+    function isStaffOperator() {
+      return isAdmin() || userRole() == 'approver' || userRole() == 'scheduler';
+    }
+
+    // =========================================================================
+    // 3. Entity Validation Blueprints (Pillar 2: Strict Keys, Types & Bounds)
+    // =========================================================================
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'createdAtTs', 'updatedAtTs'
+      ]) && data.keys().hasOnly([
+        'uid', 'email', 'displayName', 'role', 'staffId', 'photoURL',
+        'active', 'inviteId', 'createdAt', 'lastLoginAt', 'createdAtTs', 'updatedAtTs'
+      ]) &&
+      isValidId(data.uid) &&
+      isValidEmail(data.email) &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+      isValidRole(data.role) &&
+      data.active is bool &&
+      data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+      data.createdAtTs is timestamp &&
+      data.updatedAtTs is timestamp &&
+      (!('staffId' in data) || (data.staffId is string && data.staffId.size() <= 64 && data.staffId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+      (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+      (!('inviteId' in data) || isValidId(data.inviteId)) &&
+      (!('lastLoginAt' in data) || (data.lastLoginAt is string && data.lastLoginAt.size() <= 64));
+    }
+
+    function isValidRoleInvite(data) {
+      return data.keys().hasAll([
+        'email', 'displayName', 'role', 'createdByUid', 'createdAt', 'createdAtTs', 'updatedAtTs'
+      ]) && data.keys().hasOnly([
+        'email', 'displayName', 'role', 'staffId', 'createdByUid', 'createdAt', 'createdAtTs', 'updatedAtTs'
+      ]) &&
+      isValidEmail(data.email) &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+      isValidRole(data.role) &&
+      isValidId(data.createdByUid) &&
+      data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+      data.createdAtTs is timestamp &&
+      data.updatedAtTs is timestamp &&
+      (!('staffId' in data) || (data.staffId is string && data.staffId.size() <= 64 && data.staffId.matches('^[a-zA-Z0-9_\\-]*$')));
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+        'actorUid', 'actorEmail', 'actorName', 'actorRole', 'action', 'detail', 'timestamp', 'createdAtTs'
+      ]) && data.keys().hasOnly([
+        'actorUid', 'actorEmail', 'actorName', 'actorRole', 'action', 'detail', 'timestamp', 'createdAtTs'
+      ]) &&
+      isValidId(data.actorUid) &&
+      isValidEmail(data.actorEmail) &&
+      data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+      isValidRole(data.actorRole) &&
+      data.action is string && data.action.size() >= 1 && data.action.size() <= 100 &&
+      data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 300 &&
+      data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 64 &&
+      data.createdAtTs is timestamp;
+    }
+
+    function isValidShiftRequest(data) {
+      return data.keys().hasAll([
+        'id', 'unitId', 'ownerUid', 'staffId', 'staffName', 'profession',
+        'monthKey', 'startDay', 'endDay', 'requestType', 'priority',
+        'reason', 'status', 'createdAt', 'createdAtTs', 'updatedAtTs'
+      ]) && data.keys().hasOnly([
+        'id', 'unitId', 'ownerUid', 'staffId', 'staffName', 'profession',
+        'monthKey', 'endMonthKey', 'startDay', 'endDay', 'requestType',
+        'desiredShift', 'avoidedShift', 'desiredDuty', 'priority', 'reason',
+        'status', 'createdAt', 'reviewedAt', 'reviewedByUid', 'reviewerNote',
+        'appliedToSchedule', 'createdAtTs', 'updatedAtTs'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.unitId) &&
+      isValidId(data.ownerUid) &&
+      data.staffId is string && data.staffId.size() >= 1 && data.staffId.size() <= 64 && data.staffId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 120 &&
+      data.profession in ['RN', 'Paramedic', 'AEMT', 'NA'] &&
+      isValidMonthKey(data.monthKey) &&
+      (!('endMonthKey' in data) || isValidMonthKey(data.endMonthKey)) &&
+      data.startDay is int && data.startDay >= 1 && data.startDay <= 31 &&
+      data.endDay is int && data.endDay >= 1 && data.endDay <= 31 &&
+      data.requestType in ['prefer_shift', 'request_off', 'request_vacation', 'avoid_shift', 'request_leave', 'prefer_duty'] &&
+      (!('desiredShift' in data) || (data.desiredShift is string && data.desiredShift.size() <= 16)) &&
+      (!('avoidedShift' in data) || (data.avoidedShift is string && data.avoidedShift.size() <= 16)) &&
+      (!('desiredDuty' in data) || (data.desiredDuty is string && data.desiredDuty.size() <= 16)) &&
+      data.priority in ['hard', 'soft'] &&
+      data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 500 &&
+      data.status in ['pending', 'approved', 'rejected'] &&
+      data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+      (!('reviewedAt' in data) || (data.reviewedAt is string && data.reviewedAt.size() <= 64)) &&
+      (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() <= 128 && data.reviewedByUid.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+      (!('reviewerNote' in data) || (data.reviewerNote is string && data.reviewerNote.size() <= 300)) &&
+      (!('appliedToSchedule' in data) || data.appliedToSchedule is bool) &&
+      data.createdAtTs is timestamp &&
+      data.updatedAtTs is timestamp;
+    }
+
+    function isValidShiftSwap(data) {
+      return data.keys().hasAll([
+        'id', 'unitId', 'ownerUid', 'monthKey', 'day',
+        'requesterStaffId', 'requesterName', 'requesterShift',
+        'targetStaffId', 'targetName', 'targetShift',
+        'reason', 'status', 'createdAt', 'createdAtTs', 'updatedAtTs'
+      ]) && data.keys().hasOnly([
+        'id', 'unitId', 'ownerUid', 'monthKey', 'day',
+        'requesterStaffId', 'requesterName', 'requesterShift',
+        'targetStaffId', 'targetName', 'targetShift',
+        'reason', 'status', 'createdAt', 'acceptedBy', 'acceptedAt',
+        'approvedBy', 'approvedAt', 'appliedToSchedule', 'note',
+        'createdAtTs', 'updatedAtTs'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.unitId) &&
+      isValidId(data.ownerUid) &&
+      isValidMonthKey(data.monthKey) &&
+      data.day is int && data.day >= 1 && data.day <= 31 &&
+      data.requesterStaffId is string && data.requesterStaffId.size() >= 1 && data.requesterStaffId.size() <= 64 && data.requesterStaffId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 120 &&
+      data.requesterShift is string && data.requesterShift.size() <= 16 &&
+      data.targetStaffId is string && data.targetStaffId.size() >= 1 && data.targetStaffId.size() <= 64 && data.targetStaffId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 120 &&
+      data.targetShift is string && data.targetShift.size() <= 16 &&
+      data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 500 &&
+      data.status in ['pending_peer', 'accepted_by_scheduler', 'approved', 'rejected'] &&
+      data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+      (!('acceptedBy' in data) || (data.acceptedBy is string && data.acceptedBy.size() <= 120)) &&
+      (!('acceptedAt' in data) || (data.acceptedAt is string && data.acceptedAt.size() <= 64)) &&
+      (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 120)) &&
+      (!('approvedAt' in data) || (data.approvedAt is string && data.approvedAt.size() <= 64)) &&
+      (!('appliedToSchedule' in data) || data.appliedToSchedule is bool) &&
+      (!('note' in data) || (data.note is string && data.note.size() <= 300)) &&
+      data.createdAtTs is timestamp &&
+      data.updatedAtTs is timestamp;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll([
+        'id', 'name', 'staff', 'criteria', 'updatedByUid', 'createdAtTs', 'updatedAtTs'
+      ]) && data.keys().hasOnly([
+        'id', 'name', 'staff', 'criteria', 'updatedByUid', 'createdAtTs', 'updatedAtTs'
+      ]) &&
+      isValidId(data.id) &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+      data.staff is list && data.staff.size() <= 150 && (data.staff.size() == 0 || data.staff[0] is map) &&
+      data.criteria is map &&
+      isValidId(data.updatedByUid) &&
+      data.createdAtTs is timestamp &&
+      data.updatedAtTs is timestamp;
+    }
+
+    function isValidMonthRecord(data) {
+      return data.keys().hasAll([
+        'key', 'yearBE', 'monthIndex', 'schedule', 'savedAt', 'checklistDone', 'updatedByUid', 'createdAtTs', 'updatedAtTs'
+      ]) && data.keys().hasOnly([
+        'key', 'yearBE', 'monthIndex', 'schedule', 'savedAt', 'checklistDone', 'approval', 'updatedByUid', 'createdAtTs', 'updatedAtTs'
+      ]) &&
+      isValidMonthKey(data.key) &&
+      data.yearBE is int && data.yearBE >= 2500 && data.yearBE <= 2700 &&
+      data.monthIndex is int && data.monthIndex >= 0 && data.monthIndex <= 11 &&
+      data.schedule is map &&
+      data.savedAt is string && data.savedAt.size() >= 1 && data.savedAt.size() <= 64 &&
+      data.checklistDone is map &&
+      (!('approval' in data) || data.approval is map) &&
+      isValidId(data.updatedByUid) &&
+      data.createdAtTs is timestamp &&
+      data.updatedAtTs is timestamp;
+    }
+
+    // =========================================================================
+    // 4. Collection Rules
+    // =========================================================================
+
+    // User Profiles & 4-Level RBAC Assignments (PII isolated to owner & admin)
+    match /user_profiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAtTs == request.time &&
+        incoming().updatedAtTs == request.time &&
+        incoming().active == true &&
+        (
+          (isOwner(userId) && isBootstrappedAdmin() && incoming().role == 'admin') ||
+          (
+            isOwner(userId) &&
+            ('inviteId' in incoming()) &&
+            exists(/databases/$(database)/documents/role_invites/$(incoming().inviteId)) &&
+            get(/databases/$(database)/documents/role_invites/$(incoming().inviteId)).data.email == request.auth.token.email &&
+            incoming().role == get(/databases/$(database)/documents/role_invites/$(incoming().inviteId)).data.role
+          ) ||
+          (
+            isOwner(userId) &&
+            !('inviteId' in incoming()) &&
+            incoming().role == 'user'
+          )
+        );
+
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdAtTs == existing().createdAtTs &&
+        incoming().updatedAtTs == request.time &&
+        (
+          (
+            isAdmin() &&
+            ((!isBootstrappedOwnerEmail(existing().email) && userId != request.auth.uid) || (incoming().role == 'admin' && incoming().active == true)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'role', 'active', 'staffId', 'displayName', 'lastLoginAt', 'photoURL', 'updatedAtTs'
+            ])
+          ) ||
+          (
+            isOwner(userId) &&
+            isActiveProfile() &&
+            incoming().role == existing().role &&
+            incoming().active == existing().active &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'staffId', 'lastLoginAt', 'photoURL', 'updatedAtTs'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid && !isBootstrappedOwnerEmail(existing().email);
+    }
+
+    // Pre-assigned Role Invitations (scoped to Admin or matching verified email)
+    match /role_invites/{inviteId} {
+      allow get: if isValidId(inviteId) && (
+        isAdmin() || (isVerifiedUser() && existing().email == request.auth.token.email)
+      );
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.email == request.auth.token.email);
+
+      allow create: if isValidId(inviteId) &&
+        isVerifiedUser() &&
+        isValidRoleInvite(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAtTs == request.time &&
+        incoming().updatedAtTs == request.time &&
+        isAdmin();
+
+      allow update: if isValidId(inviteId) &&
+        isVerifiedUser() &&
+        isValidRoleInvite(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdAtTs == existing().createdAtTs &&
+        incoming().updatedAtTs == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'displayName', 'role', 'staffId', 'updatedAtTs'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isValidId(inviteId) && isVerifiedUser() && (
+        existing().email == request.auth.token.email || isAdmin()
+      );
+    }
+
+    // Append-Only Audit Logs (Level 4 Admin readable only)
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(logId) &&
+        isVerifiedUser() &&
+        isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().actorEmail == request.auth.token.email &&
+        incoming().createdAtTs == request.time &&
+        (isBootstrappedAdmin() || isActiveProfile());
+
+      allow update, delete: if false;
+    }
+
+    // Advance Shift Requests (Level 1 creates own; Level 3-4 approves; Level 2 applies)
+    match /shift_requests/{requestId} {
+      allow get: if isValidId(requestId) && isVerifiedUser() && (
+        (existing().ownerUid == request.auth.uid && isActiveProfile()) || isStaffOperator()
+      );
+      allow list: if isStaffOperator() || (isActiveProfile() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isValidId(requestId) &&
+        isVerifiedUser() &&
+        isValidShiftRequest(incoming()) &&
+        incoming().id == requestId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAtTs == request.time &&
+        incoming().updatedAtTs == request.time &&
+        (isBootstrappedAdmin() || isActiveProfile());
+
+      allow update: if isValidId(requestId) &&
+        isVerifiedUser() &&
+        isValidShiftRequest(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().unitId == existing().unitId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdAtTs == existing().createdAtTs &&
+        incoming().updatedAtTs == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().status == 'pending' &&
+            incoming().status in ['approved', 'rejected'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'reviewedAt', 'reviewedByUid', 'reviewerNote', 'appliedToSchedule', 'updatedAtTs'
+            ]) &&
+            isApproverOrAdmin()
+          ) ||
+          (
+            existing().status == 'approved' &&
+            incoming().status == 'approved' &&
+            incoming().appliedToSchedule == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'appliedToSchedule', 'updatedAtTs'
+            ]) &&
+            isSchedulerOrAdmin()
+          )
+        );
+
+      allow delete: if isValidId(requestId) && isVerifiedUser() && (
+        (existing().ownerUid == request.auth.uid && existing().status == 'pending' && isActiveProfile()) ||
+        isAdmin()
+      );
+    }
+
+    // Shift Swap Requests (Level 1 creates; Level 2 accepts; Level 3 final approves)
+    match /shift_swaps/{swapId} {
+      allow get: if isValidId(swapId) && isVerifiedUser() && (
+        (existing().ownerUid == request.auth.uid && isActiveProfile()) || isStaffOperator()
+      );
+      allow list: if isStaffOperator() || (isActiveProfile() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isValidId(swapId) &&
+        isVerifiedUser() &&
+        isValidShiftSwap(incoming()) &&
+        incoming().id == swapId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'pending_peer' &&
+        incoming().createdAtTs == request.time &&
+        incoming().updatedAtTs == request.time &&
+        (isBootstrappedAdmin() || isActiveProfile());
+
+      allow update: if isValidId(swapId) &&
+        isVerifiedUser() &&
+        isValidShiftSwap(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().unitId == existing().unitId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdAtTs == existing().createdAtTs &&
+        incoming().updatedAtTs == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().status == 'pending_peer' &&
+            incoming().status in ['accepted_by_scheduler', 'rejected'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'acceptedBy', 'acceptedAt', 'appliedToSchedule', 'note', 'updatedAtTs'
+            ]) &&
+            isSchedulerOrAdmin()
+          ) ||
+          (
+            existing().status in ['pending_peer', 'accepted_by_scheduler'] &&
+            incoming().status in ['approved', 'rejected'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'approvedBy', 'approvedAt', 'appliedToSchedule', 'note', 'updatedAtTs'
+            ]) &&
+            isApproverOrAdmin()
+          )
+        );
+
+      allow delete: if isValidId(swapId) && isVerifiedUser() && (
+        (existing().ownerUid == request.auth.uid && existing().status == 'pending_peer' && isActiveProfile()) ||
+        isAdmin()
+      );
+    }
+
+    // Shared Unit Workspaces & Monthly Schedules
+    match /workspaces/{unitId} {
+      allow get: if isValidId(unitId) && (isBootstrappedAdmin() || isActiveProfile());
+      allow list: if isBootstrappedAdmin() || isActiveProfile();
+
+      allow create: if isValidId(unitId) &&
+        isVerifiedUser() &&
+        isValidWorkspace(incoming()) &&
+        incoming().id == unitId &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAtTs == request.time &&
+        incoming().updatedAtTs == request.time &&
+        isSchedulerOrAdmin();
+
+      allow update: if isValidId(unitId) &&
+        isVerifiedUser() &&
+        isValidWorkspace(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAtTs == existing().createdAtTs &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAtTs == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'staff', 'criteria', 'updatedByUid', 'updatedAtTs'
+        ]) &&
+        isSchedulerOrAdmin();
+
+      allow delete: if isValidId(unitId) && isAdmin();
+
+      match /months/{monthKey} {
+        allow get: if isValidId(unitId) &&
+          isValidId(monthKey) &&
+          (isBootstrappedAdmin() || isActiveProfile()) &&
+          exists(/databases/$(database)/documents/workspaces/$(unitId));
+
+        allow list: if (isBootstrappedAdmin() || isActiveProfile()) &&
+          exists(/databases/$(database)/documents/workspaces/$(unitId));
+
+        allow create: if isValidId(unitId) &&
+          isValidId(monthKey) &&
+          isVerifiedUser() &&
+          isValidMonthRecord(incoming()) &&
+          incoming().key == monthKey &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().createdAtTs == request.time &&
+          incoming().updatedAtTs == request.time &&
+          isSchedulerOrAdmin() &&
+          exists(/databases/$(database)/documents/workspaces/$(unitId));
+
+        allow update: if isValidId(unitId) &&
+          isValidId(monthKey) &&
+          isVerifiedUser() &&
+          isValidMonthRecord(incoming()) &&
+          incoming().key == existing().key &&
+          incoming().createdAtTs == existing().createdAtTs &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAtTs == request.time &&
+          (
+            isAdmin() ||
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'schedule', 'savedAt', 'checklistDone', 'updatedByUid', 'updatedAtTs'
+              ]) &&
+              isSchedulerOrAdmin()
+            ) ||
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'approval', 'updatedByUid', 'updatedAtTs'
+              ]) &&
+              isApproverOrAdmin()
+            )
+          ) &&
+          exists(/databases/$(database)/documents/workspaces/$(unitId));
+
+        allow delete: if isValidId(unitId) && isValidId(monthKey) && isAdmin();
+      }
+    }
+  }
+}
