@@ -87,6 +87,15 @@
 | `npm start` | รันเซิร์ฟเวอร์ production (`node server.ts`) หลัง `npm run build` |
 | `npm run clean` | ลบโฟลเดอร์ `dist/` และ `server.js` |
 
+## การ Deploy
+
+### GitHub Pages (Frontend + Firebase)
+โปรเจกต์ตั้งค่า `base: './'` ใน `vite.config.ts` และมีไฟล์ `.github/workflows/deploy-pages.yml` สำหรับ build อัตโนมัติแล้ว:
+1. ไปที่ **Settings → Pages** ใน GitHub repository แล้วเลือก **Source: GitHub Actions** *(อย่าเลือก Deploy from a branch แบบ `/` root เพราะจะทำให้เบราว์เซอร์เปิดไฟล์ `/src/main.tsx` ที่ยังไม่ build และขึ้นหน้าขาว)*
+2. เพิ่มโดเมนของเว็บไซต์ (เช่น `<username>.github.io`) ใน **Firebase Console → Authentication → Settings → Authorized domains** เพื่อให้เข้าสู่ระบบด้วย Google ได้
+
+> หมายเหตุ: GitHub Pages ให้บริการเฉพาะไฟล์ static (หน้าเว็บ, Firebase Auth, Firestore ทำงานได้ปกติ) แต่ฟีเจอร์ AI ที่เรียก `/api/ai/*` ต้องรันบนโฮสต์ที่รองรับ Node.js server เช่น Cloud Run, Render หรือ Railway โดยสั่ง `npm run build && NODE_ENV=production npm start` พร้อมตั้งค่า `GEMINI_API_KEY`
+
 ## หมายเหตุด้านความปลอดภัย
 
 - ไฟล์ `.env*` (ยกเว้น `.env.example`), ไฟล์ `.pem`, log และโฟลเดอร์ `.aistudio/` ถูกเพิ่มไว้ใน `.gitignore` แล้วเพื่อป้องกันการเผลอ commit ข้อมูลสำคัญ
